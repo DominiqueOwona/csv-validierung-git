@@ -1,0 +1,4 @@
+receive.denyNonFastForwards=true
+receive.denyDeletes=true
+receive.fsckObjects=true
+gc.auto=0

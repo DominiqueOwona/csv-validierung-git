@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = "--strict-markers"
+markers = ["tc(id, *urs): Testfall und geprüfte Anforderungen"]

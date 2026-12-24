@@ -1,0 +1,7 @@
+#!/bin/sh
+# Hält jeden angenommenen Eingang mit der Uhr des Servers fest (ABW-02).
+# Angaben des Arbeitsplatzes (GIT_AUTHOR_DATE, GIT_COMMITTER_DATE) werden bewusst nicht verwendet.
+PROTOKOLL="$(git rev-parse --git-dir)/eingangsprotokoll.txt"
+while read -r alt neu ref; do
+  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $alt $neu $ref" >> "$PROTOKOLL"
+done

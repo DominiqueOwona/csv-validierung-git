@@ -1,0 +1,45 @@
+#!/bin/sh
+# Eingangsprüfung des zentralen Archivs. Jede Ablehnung nennt die verletzte Anforderung.
+NULL=0000000000000000000000000000000000000000
+LISTE="$(git rev-parse --git-dir)/freigabeberechtigte.txt"
+MUSTER='^dokumente/SOP-[0-9][0-9][0-9]_[A-Za-z0-9-]+\.md$'
+
+ablehnen() { echo "ABGELEHNT ($1): $2"; exit 1; }
+klein() { tr 'A-Z' 'a-z'; }
+revision() { git show "$1:$2" 2>/dev/null | tr -d '\r' | sed -n 's/^Revision: \([1-9][0-9]*\)$/\1/p' | head -n 1; }
+
+while read -r alt neu ref; do
+  [ "$ref" = "refs/heads/main" ] || ablehnen URS-04 "nur der Zweig main ist zugelassen"
+  # Löschen und Überschreiben verhindert die Konfiguration (denyDeletes, denyNonFastForwards).
+  [ "$neu" = "$NULL" ] && continue
+  if [ "$alt" = "$NULL" ]; then bereich="$neu"; else bereich="$alt..$neu"; fi
+  [ -z "$(git rev-list --merges "$bereich")" ] || ablehnen URS-01 "zusammengeführte Stände sind nicht zugelassen"
+
+  for c in $(git rev-list --reverse "$bereich"); do
+    grund=$(git log -1 --format='%(trailers:key=Aenderungsgrund,valueonly)' "$c" | tr -d '[:space:]')
+    [ -n "$grund" ] || ablehnen URS-05 "Änderungsgrund fehlt"
+
+    freigabe=$(git log -1 --format='%(trailers:key=Freigegeben-von,valueonly)' "$c" | sed -n 's/.*<\(.*\)>.*/\1/p' | klein)
+    [ -n "$freigabe" ] || ablehnen URS-06 "Freigabe fehlt"
+    tr -d '\r' < "$LISTE" | klein | grep -Fqx -- "$freigabe" || ablehnen URS-06 "$freigabe ist nicht freigabeberechtigt"
+    autor=$(git log -1 --format='%ae' "$c" | klein)
+    [ "$autor" != "$freigabe" ] || ablehnen URS-06 "Verfasser und Freigebender sind dieselbe Person"
+
+    git diff-tree --root --no-commit-id --name-status --no-renames -r "$c" > "${TMPDIR:-/tmp}/eingang.$$"
+    while IFS="$(printf '\t')" read -r art pfad; do
+      if ! echo "$pfad" | grep -Eq "$MUSTER"; then rm -f "${TMPDIR:-/tmp}/eingang.$$"; ablehnen URS-08 "unzulässiger Name: $pfad"; fi
+      id=$(echo "$pfad" | cut -c1-17)
+      anzahl=$(git ls-tree -r --name-only "$c" -- dokumente/ | grep -c "^${id}_")
+      neu_rev=$(revision "$c" "$pfad")
+      case "$art" in
+        A) soll=1 ;;
+        M) soll=$(( $(revision "$c^" "$pfad") + 1 )) ;;
+        *) rm -f "${TMPDIR:-/tmp}/eingang.$$"; ablehnen URS-04 "Dokumente werden nicht gelöscht, umbenannt oder umgewandelt: $pfad" ;;
+      esac
+      [ "$anzahl" -le 1 ] || { rm -f "${TMPDIR:-/tmp}/eingang.$$"; ablehnen URS-08 "Dokumentnummer doppelt vergeben: $id"; }
+      [ "$neu_rev" = "$soll" ] || { rm -f "${TMPDIR:-/tmp}/eingang.$$"; ablehnen URS-07 "Revision $soll erwartet, erhalten: ${neu_rev:-keine}"; }
+    done < "${TMPDIR:-/tmp}/eingang.$$" || exit 1
+    rm -f "${TMPDIR:-/tmp}/eingang.$$"
+  done
+done
+exit 0
