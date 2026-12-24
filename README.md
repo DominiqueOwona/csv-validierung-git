@@ -28,7 +28,7 @@ Das Projekt ist keine berufliche Validierung und kein geprüftes Muster für den
 
 ## Ausführen
 
-Voraussetzung: Git ab 2.40 und Python. Ausgeführt wurde das Projekt bisher mit Git 2.55 und Python 3.14 unter Windows 11.
+Voraussetzung: Git ab 2.40 und Python. Geprüft unter Windows 11 mit Python 3.14 sowie in GitHub Actions unter Linux und Windows mit Python 3.13.
 
 ```bash
 pip install -r requirements-dev.txt
